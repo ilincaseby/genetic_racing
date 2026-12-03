@@ -132,7 +132,13 @@ class CarEnv:
         self.min_turn_radius = min_turn_radius
         self.ray_angles = np.linspace(-np.pi / 2, np.pi / 2, n_rays)
 
-        if render_mode != "human":
+        if render_mode == "human":
+            # A previous headless env in the same process (e.g. a notebook kernel) may have
+            # forced the dummy driver; undo it so a real window can open.
+            if os.environ.get("SDL_VIDEODRIVER") == "dummy":
+                del os.environ["SDL_VIDEODRIVER"]
+                pygame.display.quit()
+        else:
             os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
         pygame.init()
         self.screen = None
