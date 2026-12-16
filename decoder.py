@@ -1,3 +1,4 @@
+import math
 import torch
 import torch.nn as nn
 
@@ -50,8 +51,9 @@ class LatentToGenomDecoderCNN(nn.Module):
     def __init__(self, input_dim, output_dim):
         super().__init__()
         self.output_dim = output_dim
+        out_channels = math.ceil(output_dim / (input_dim + 8))
         self.net = nn.Sequential(
-            nn.ConvTranspose1d(1, 952, 9),
+            nn.ConvTranspose1d(1, out_channels, 9),
         )
         self.magnify_params()
         

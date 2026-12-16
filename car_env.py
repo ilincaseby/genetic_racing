@@ -282,7 +282,11 @@ class CarEnv:
             "speed": self.speed / self.max_speed,
         }
         if self.compute_images:
-            obs["image"] = self._render_views(np.arange(self.n_cars))
+            imgs = np.zeros((self.n_cars, OBS_SIZE, OBS_SIZE, 3), dtype=np.uint8)
+            alive_ids = np.flatnonzero(self.alive)
+            if alive_ids.size > 0:
+                imgs[alive_ids] = self._render_views(alive_ids)
+            obs["image"] = imgs
         return obs
 
     # -------------------------------------------------------------- render

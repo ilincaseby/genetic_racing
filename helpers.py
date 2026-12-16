@@ -60,9 +60,17 @@ def apply_mutations_deep_dream(children, device):
     return [child + torch.clamp(torch.randn(child.shape) * .3, min=-0.75, max=0.75).to(device) for child in children]
 
 def apply_mutations_open_ai(genom_model, n, std, device):
-    non_mutated_children_genoms = [genom_model.detach().clone() + torch.clamp(torch.randn(genom_model.shape) * std, min=-1, max=1).to(device) for _ in range(n)]
-    mutations = [torch.clamp(torch.randn(genom_model.shape) * std, min=-1, max=1).to(device) for _ in range(n)]
-    return [non_mutated_children_genoms[i] + mutations[i] for i in range(n)], mutations
+    """Antithetic (mirrored) sampling: eps ~ N(0, I), children = theta +/- std * eps."""
+    half = n // 2
+    eps_half = [torch.randn(genom_model.shape, device=device) for _ in range(half)]
+    mutations = []
+    for e in eps_half:
+        mutations.append(e)
+        mutations.append(-e)
+    if n % 2 == 1:
+        mutations.append(torch.randn(genom_model.shape, device=device))
+    children = [genom_model + std * e for e in mutations]
+    return children, mutations
 
 def append_fitness_scores(fitness, best, avg, worst):
     best.append(max(fitness))
@@ -70,8 +78,12 @@ def append_fitness_scores(fitness, best, avg, worst):
     avg.append((sum(fitness) / len(fitness)))
 
 def do_action(data, models, env, samples_per_generation):
-    actions = torch.cat([torch.unsqueeze(models[i](data[i]), 0) for i in range(samples_per_generation)], dim=0)
-    obs, rewards, done, info = env.step(actions.detach().cpu())
+    actions = torch.zeros((samples_per_generation, 2), dtype=torch.float32)
+    alive = env.alive
+    for i in range(samples_per_generation):
+        if alive[i]:
+            actions[i] = models[i](data[i]).detach().cpu()
+    obs, rewards, done, info = env.step(actions)
     best_fitness_current = max(env.fitness.tolist())
     return best_fitness_current, obs, rewards, done, info
 
@@ -115,7 +127,8 @@ def set_seed(seed = 42):
     random.seed(seed)
     torch.manual_seed(seed)
     torch.cuda.manual_seed_all(seed)
-    torch.mps.manual_seed(seed)
+    if hasattr(torch, "mps") and torch.backends.mps.is_available():
+        torch.mps.manual_seed(seed)
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
-    torch.use_deterministic_algorithms(True)
+    torch.use_deterministic_algorithms(True, warn_only=True)
